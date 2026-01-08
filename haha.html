@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Born-Haber Lab | Pro Equation Generator</title>
+    <style>
+        :root {
+            --primary-chem: #3498db;
+            --secondary-chem: #2ecc71;
+            --dark-lab: #2c3e50;
+            --bg-glass: rgba(255, 255, 255, 0.95);
+        }
+
+        body { 
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; 
+            line-height: 1.6; 
+            max-width: 950px; 
+            margin: 0 auto; 
+            padding: 40px 20px; 
+            background-color: #eef2f3;
+            background-image: radial-gradient(#d1d9e0 1px, transparent 1px);
+            background-size: 20px 20px;
+            color: #333;
+        }
+
+        .container { 
+            background: var(--bg-glass); 
+            padding: 40px; 
+            border-radius: 24px; 
+            box-shadow: 0 15px 35px rgba(0,0,0,0.1); 
+            border-top: 8px solid var(--primary-chem);
+        }
+
+        h2 { color: var(--dark-lab); margin-top: 0; font-size: 2em; letter-spacing: -0.5px; }
+
+        .setup-card { 
+            background: #ffffff; 
+            border: 2px solid #e1e8ed; 
+            padding: 25px; 
+            border-radius: 18px; 
+            margin-bottom: 30px; 
+        }
+
+        .row { display: flex; gap: 20px; align-items: flex-end; flex-wrap: wrap; }
+        .field { display: flex; flex-direction: column; gap: 10px; flex: 1; min-width: 220px; }
+        label { font-size: 0.95em; font-weight: 700; color: var(--dark-lab); text-transform: uppercase; }
+        
+        input, select { 
+            padding: 14px; 
+            border: 2px solid #ced4da; 
+            border-radius: 10px; 
+            font-size: 16px; 
+            transition: all 0.3s;
+            background: #fdfdfd;
+        }
+
+        input:focus { border-color: var(--primary-chem); outline: none; box-shadow: 0 0 0 4px rgba(52, 152, 219, 0.15); }
+        
+        .guidance-note { 
+            font-size: 0.95em; 
+            background: #e7f3ff; 
+            color: #2c5282; 
+            padding: 20px; 
+            border-radius: 12px; 
+            border-left: 6px solid var(--primary-chem); 
+            margin-top: 25px;
+        }
+
+        button { 
+            padding: 15px 35px; 
+            background: var(--dark-lab); 
+            color: white; 
+            border: none; 
+            border-radius: 12px; 
+            cursor: pointer; 
+            font-weight: 800; 
+            font-size: 16px; 
+            transition: all 0.3s ease;
+        }
+
+        button:hover { background: #1a252f; transform: translateY(-2px); }
+        
+        .state { color: #1abc9c; font-weight: bold; }
+        .frac { display: inline-block; vertical-align: middle; text-align: center; font-size: 0.85em; margin: 0 2px; }
+        .frac > span { display: block; padding: 0 2px; }
+        .frac span.bottom { border-top: 1px solid #abb2bf; }
+
+        #copyBtn { background: var(--secondary-chem); margin-top: 20px; display: none; }
+        
+        #output { 
+            margin-top: 30px; 
+            padding: 30px; 
+            border-radius: 15px; 
+            background: #1e2127; 
+            color: #dcdfe4; 
+            display: none; 
+            line-height: 2.4; 
+            font-family: 'Consolas', 'Monaco', monospace; 
+            font-size: 15px; 
+            border: 1px solid #3e4451;
+        }
+
+        .step-label { color: #61afef; font-weight: bold; border-bottom: 1px solid #3e4451; padding-bottom: 5px; margin-bottom: 10px; display: block; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🧪 Born-Haber Lab Pro</h2>
+    <p style="color: #666; margin-bottom: 30px;">Expanded Database: Now supports Transition Metals and Pnictogens</p>
+    
+    <div class="setup-card">
+        <div class="row">
+            <div class="field">
+                <label>Target Compound</label>
+                <input type="text" id="formulaInput" placeholder="e.g. Ca3N2, TiO2, FeCl3">
+            </div>
+            <div class="field">
+                <label>Non-metal Route</label>
+                <select id="nmType">
+                    <option value="bond">Bond Dissociation Energy (D)</option>
+                    <option value="atom">Atomisation Enthalpy (ΔHat)</option>
+                </select>
+            </div>
+            <button onclick="generateEquations()">Analyze Cycle</button>
+        </div>
+        
+        <div class="guidance-note">
+            <strong>💡 Which should I choose?</strong><br>
+            Choose <b>Bond Dissociation</b> if your data table gives the energy to break a full molecule bond (e.g., $Cl_2 \rightarrow 2Cl$).<br>
+            Choose <b>Atomisation</b> if your data provides the energy to form exactly 1 mole of gaseous atoms (e.g., $\frac{1}{2}Cl_2 \rightarrow Cl$).
+        </div>
+    </div>
+
+    <div id="output"></div>
+    <button id="copyBtn" onclick="copyToClipboard()">🧪 Copy Lab Results</button>
+</div>
+
+<script>
+const S_S = '<span class="state">(s)</span>';
+const S_G = '<span class="state">(g)</span>';
+const diatomic = ['H', 'N', 'O', 'F', 'Cl', 'Br', 'I'];
+
+// Expanded Valency Database
+const valencyMap = {
+    // Non-metals (Anion charges)
+    'F': 1, 'Cl': 1, 'Br': 1, 'I': 1, 'H': 1,
+    'O': 2, 'S': 2, 'Se': 2, 'Te': 2,
+    'N': 3, 'P': 3, 'As': 3,
+    'C': 4, 'Si': 4
+};
+
+function formatFormula(formula) {
+    return formula.replace(/(\d+)/g, '<sub>$1</sub>');
+}
+
+function formatNum(num) {
+    if (num === 1) return "";
+    if (num === 0.5) return `<span class="frac"><span>1</span><span class="bottom">2</span></span>`;
+    if (Number.isInteger(num)) return num.toString();
+    let den = 2;
+    let numr = num * den;
+    if (Number.isInteger(numr)) return `<span class="frac"><span>${numr}</span><span class="bottom">${den}</span></span>`;
+    return num.toFixed(2);
+}
+
+function formatCharge(val, type) {
+    if (val === 0) return "";
+    let sign = (type === 'pos') ? '+' : '-';
+    return val === 1 ? `<sup>${sign}</sup>` : `<sup>${val}${sign}</sup>`;
+}
+
+function generateEquations() {
+    const rawFormula = document.getElementById('formulaInput').value.trim();
+    if (!rawFormula) return;
+    
+    const nmTypeChoice = document.getElementById('nmType').value;
+    const output = document.getElementById('output');
+    
+    const regex = /([A-Z][a-z]*)(\d*)/g;
+    const elements = [];
+    let match;
+    while ((match = regex.exec(rawFormula)) !== null) {
+        elements.push({ symbol: match[1], count: match[2] ? parseInt(match[2]) : 1 });
+    }
+
+    if (elements.length !== 2) {
+        alert("Enter a binary compound (e.g., Fe2O3)"); return;
+    }
+
+    const m = elements[0];
+    const nm = elements[1];
+    
+    const nmCharge = valencyMap[nm.symbol] || 1;
+    const mCharge = (nm.count * nmCharge) / m.count;
+
+    if (!Number.isInteger(mCharge * 2) / 2) {
+        alert("Stoichiometry error. Check your formula."); return;
+    }
+
+    const styledFormula = formatFormula(rawFormula);
+    const isDiatomic = diatomic.includes(nm.symbol);
+
+    let res = `<span style="color: #e06c75; font-size: 1.2em; border-bottom: 2px solid #e06c75;">Analysis: ${styledFormula}</span><br><br>`;
+
+    res += `<span class="step-label">1. Standard Enthalpy of Formation</span>`;
+    res += `${formatNum(m.count)}${m.symbol}${S_S} + ${formatNum(nm.count/2)}${nm.symbol}<sub>2</sub>${S_G} → ${styledFormula}${S_S}<br><br>`;
+
+    res += `<span class="step-label">2. Metal Transformation</span>`;
+    res += `Atomisation/Sublimation: ${m.symbol}${S_S} → ${m.symbol}${S_G}<br>`;
+    
+    res += `<br><span class="step-label">3. Non-Metal Transformation</span>`;
+    if (nmTypeChoice === "bond") {
+        if (isDiatomic) {
+            res += `Bond Dissociation Energy: ${nm.symbol}<sub>2</sub>${S_G} → 2${nm.symbol}${S_G}<br><br>`;
+        } else {
+            res += `Bond Dissociation Energy: ${nm.symbol}-Lattice → ${nm.symbol}${S_G}<br><br>`;
+        }
+    } else {
+        let sc = isDiatomic ? formatNum(0.5) : "";
+        let ss = isDiatomic ? `${nm.symbol}<sub>2</sub>${S_G}` : `${nm.symbol}${S_S}`;
+        res += `Enthalpy of Atomisation: ${sc}${ss} → ${nm.symbol}${S_G}<br><br>`;
+    }
+
+    res += `<span class="step-label">4. Successive Ionisation Energies</span>`;
+    for (let i = 1; i <= mCharge; i++) {
+        res += `IE${i}: ${m.symbol}${formatCharge(i-1, 'pos')}${S_G} → ${m.symbol}${formatCharge(i, 'pos')}${S_G} + e⁻<br>`;
+    }
+
+    res += `<br><span class="step-label">5. Successive Electron Affinities</span>`;
+    for (let i = 1; i <= nmCharge; i++) {
+        res += `EA${i}: ${nm.symbol}${formatCharge(i-1, 'neg')}${S_G} + e⁻ → ${nm.symbol}${formatCharge(i, 'neg')}${S_G}<br>`;
+    }
+
+    res += `<br><span class="step-label">6. Lattice Enthalpy of Formation</span>`;
+    res += `${formatNum(m.count)}${m.symbol}${formatCharge(mCharge, 'pos')}${S_G} + ${formatNum(nm.count)}${nm.symbol}${formatCharge(nmCharge, 'neg')}${S_G} → ${styledFormula}${S_S}`;
+
+    output.innerHTML = res;
+    output.style.display = 'block';
+    document.getElementById('copyBtn').style.display = 'inline-block';
+}
+
+function copyToClipboard() {
+    const text = document.getElementById('output').innerText;
+    navigator.clipboard.writeText(text).then(() => alert("Results copied to clipboard!"));
+}
+</script>
+
+</body>
+</html>
